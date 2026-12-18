@@ -1,0 +1,424 @@
+/* =========================================================================
+   MochiTree 手势交互版 — gesture UI layer
+   Loaded after the original <style>; everything here is additive.
+   ========================================================================= */
+
+/* Keep the capture <video> "rendered" but invisible off-screen.
+   (display:none videos can stop producing frames in some browsers.) */
+#webcamVideo {
+  display: block !important;
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0.01;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ---------- Camera Hand HUD (overrides original 132x96 box) ---------- */
+#handHud {
+  left: 22px;
+  top: 86px;
+  width: 216px;
+  height: 188px;
+  border-radius: 22px;
+  background: rgba(11, 13, 24, 0.72);
+  border: 1px solid color-mix(in srgb, var(--accent-primary, #ffdf7d) 48%, transparent);
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.46),
+              0 0 26px color-mix(in srgb, var(--accent-primary, #ffdf7d) 18%, transparent);
+  z-index: 46;
+}
+
+#handHudCanvas {
+  width: 100%;
+  height: 162px;
+  display: block;
+  border-radius: 21px 21px 0 0;
+}
+
+#gcHudLabel {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  font-weight: 600;
+  color: rgba(255, 250, 238, 0.92);
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--accent-primary, #ffdf7d) 20%, transparent),
+    rgba(10, 12, 22, 0.5),
+    color-mix(in srgb, var(--accent-secondary, #6ee7b7) 18%, transparent));
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 8px;
+}
+
+#gcHudLabel.busy { color: rgba(255, 250, 238, 0.6); font-weight: 500; }
+
+/* ---------- Start pill (shown when gesture mode is off) ---------- */
+#gcStartPill {
+  position: fixed;
+  left: 22px;
+  bottom: 24px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px 10px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent-primary, #ffdf7d) 46%, transparent);
+  background:
+    linear-gradient(140deg, rgba(22, 24, 38, 0.86), rgba(14, 16, 28, 0.78));
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  color: #fffaf0;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.42),
+              0 0 24px color-mix(in srgb, var(--accent-primary, #ffdf7d) 22%, transparent);
+  transition: transform 0.35s var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1)),
+              opacity 0.3s ease, box-shadow 0.3s ease;
+  pointer-events: auto;
+}
+#gcStartPill:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5),
+              0 0 32px color-mix(in srgb, var(--accent-primary, #ffdf7d) 38%, transparent);
+}
+#gcStartPill:active { transform: scale(0.96); }
+#gcStartPill .gc-pill-emoji {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  background: linear-gradient(135deg, var(--accent-primary, #ffdf7d), var(--accent-secondary, #6ee7b7));
+  color: #1d1d1f;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--accent-primary, #ffdf7d) 50%, transparent);
+}
+#gcStartPill .gc-pill-text { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
+#gcStartPill .gc-pill-text small { font-size: 10px; font-weight: 500; opacity: 0.62; letter-spacing: 0.03em; }
+#gcStartPill.gc-hidden { opacity: 0; transform: translateY(12px) scale(0.94); pointer-events: none; }
+#gcStartPill.gc-error { border-color: #f46d85; }
+
+/* ---------- Gesture deck (cheat sheet + live highlight) ---------- */
+#gcDeck {
+  position: fixed;
+  left: 22px;
+  bottom: 24px;
+  width: 252px;
+  z-index: 55;
+  padding: 11px 10px 10px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(155deg, rgba(18, 20, 34, 0.8), rgba(10, 12, 22, 0.72));
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  box-shadow: 0 16px 46px rgba(0, 0, 0, 0.42);
+  opacity: 0;
+  transform: translateY(14px) scale(0.96);
+  transform-origin: bottom left;
+  pointer-events: none;
+  transition: opacity 0.42s var(--ease-apple, cubic-bezier(0.22, 1, 0.36, 1)),
+              transform 0.48s var(--ease-spring, cubic-bezier(0.34, 1.56, 0.64, 1));
+}
+body.gc-on #gcDeck { opacity: 1; transform: translateY(0) scale(1); }
+
+.gc-deck-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 6px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 250, 238, 0.78);
+}
+.gc-deck-head .gc-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-primary, #ffdf7d);
+  box-shadow: 0 0 10px var(--accent-primary, #ffdf7d);
+  animation: gcPulse 1.6s ease-in-out infinite;
+}
+.gc-deck-head .gc-live-state {
+  margin-left: auto;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  font-weight: 500;
+  color: rgba(255, 250, 238, 0.46);
+  text-transform: none;
+}
+body.gc-tracking .gc-deck-head .gc-live-state { color: var(--accent-secondary, #6ee7b7); }
+@keyframes gcPulse {
+  0%, 100% { opacity: 0.55; transform: scale(0.86); }
+  50% { opacity: 1; transform: scale(1.12); }
+}
+
+.gc-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  transition: background 0.25s ease, border-color 0.25s ease, transform 0.3s var(--ease-spring, ease);
+}
+.gc-row + .gc-row { margin-top: 2px; }
+.gc-row .gc-emoji {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.gc-row .gc-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.gc-row .gc-copy b {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 250, 238, 0.92);
+  letter-spacing: 0.01em;
+}
+.gc-row .gc-copy i {
+  font-style: normal;
+  font-size: 10px;
+  line-height: 1.3;
+  color: rgba(255, 250, 238, 0.52);
+}
+.gc-row.active {
+  background: linear-gradient(100deg,
+    color-mix(in srgb, var(--accent-primary, #ffdf7d) 26%, transparent),
+    color-mix(in srgb, var(--accent-secondary, #6ee7b7) 12%, transparent));
+  border-color: color-mix(in srgb, var(--accent-primary, #ffdf7d) 52%, transparent);
+  transform: translateX(3px);
+}
+.gc-row.active .gc-emoji {
+  background: linear-gradient(135deg, var(--accent-primary, #ffdf7d), var(--accent-secondary, #6ee7b7));
+  border-color: transparent;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--accent-primary, #ffdf7d) 42%, transparent);
+}
+.gc-row.active .gc-copy b { color: #ffffff; }
+.gc-row.active .gc-copy i { color: rgba(255, 250, 238, 0.78); }
+
+.gc-deck-foot {
+  margin-top: 7px;
+  padding: 7px 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 9.5px;
+  line-height: 1.45;
+  color: rgba(255, 250, 238, 0.42);
+}
+
+/* ---------- Virtual cursor ---------- */
+#gcCursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 90;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  will-change: transform;
+}
+#gcCursor.visible { opacity: 1; }
+#gcCursor .gc-ring {
+  position: absolute;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent-primary, #ffdf7d) calc(var(--gc-p, 0) * 1turn),
+                             rgba(255, 255, 255, 0.14) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent 74%, #000 76%);
+  mask: radial-gradient(closest-side, transparent 74%, #000 76%);
+  opacity: 0.34;
+  transition: opacity 0.2s ease;
+}
+#gcCursor.holding .gc-ring { opacity: 1; }
+#gcCursor .gc-dot {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #ffffff 0%, var(--accent-primary, #ffdf7d) 62%, var(--accent-secondary, #6ee7b7) 100%);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent-primary, #ffdf7d) 70%, transparent),
+              0 0 2px rgba(0, 0, 0, 0.7);
+  transition: transform 0.2s var(--ease-spring, ease), box-shadow 0.2s ease;
+}
+#gcCursor.pinching .gc-dot {
+  transform: scale(1.45);
+  box-shadow: 0 0 22px var(--accent-primary, #ffdf7d), 0 0 4px #fff;
+}
+#gcCursor.pinching .gc-ring { opacity: 0.9; }
+#gcCursor .gc-tag {
+  position: absolute;
+  left: 20px;
+  top: 16px;
+  white-space: nowrap;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #fffaf0;
+  background: rgba(10, 12, 22, 0.78);
+  border: 1px solid color-mix(in srgb, var(--accent-primary, #ffdf7d) 34%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+#gcCursor .gc-tag.show { opacity: 1; transform: translateX(0); }
+
+/* ---------- DOM hover highlight (virtual mouse over buttons / sliders) ---------- */
+.gc-dom-hover {
+  outline: 2px solid var(--accent-primary, #ffdf7d) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--accent-primary, #ffdf7d) 55%, transparent) !important;
+  border-radius: 999px;
+}
+
+/* ---------- Toast ---------- */
+#gcToast {
+  position: fixed;
+  top: 54px;
+  left: 50%;
+  z-index: 96;
+  transform: translate(-50%, -10px) scale(0.96);
+  padding: 9px 18px;
+  border-radius: 22px;
+  line-height: 1.45;
+  text-align: center;
+  border: 1px solid color-mix(in srgb, var(--accent-primary, #ffdf7d) 40%, transparent);
+  background: rgba(10, 12, 22, 0.82);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  color: #fffaf0;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.46);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease, transform 0.4s var(--ease-spring, ease);
+  white-space: normal;
+  max-width: min(560px, calc(100vw - 40px));
+}
+#gcToast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+/* ---------- zen-idle should not dim the gesture HUD / deck while gesture mode is ON ---------- */
+body.gc-on.zen-idle #handHud,
+body.gc-on.zen-idle #gcDeck { opacity: 1; }
+
+@media (max-width: 900px) {
+  #gcDeck { width: 212px; padding: 9px 8px; }
+  .gc-row .gc-copy i { display: none; }
+  #handHud { width: 176px; height: 158px; top: 78px; }
+  #handHudCanvas { height: 132px; }
+  #gcHudLabel { height: 26px; }
+  #gcStartPill { left: 14px; bottom: 18px; }
+  #gcDeck { left: 14px; bottom: 18px; }
+}
+
+/* ---------- Phone (touch) layout ---------- */
+@media (pointer: coarse) and (max-width: 1000px) {
+  /* compact camera HUD in the top-left corner */
+  #handHud {
+    left: 12px;
+    top: 78px;
+    width: 148px;
+    height: 138px;
+    border-radius: 18px;
+  }
+  #handHudCanvas {
+    height: 108px;
+    border-radius: 17px 17px 0 0;
+  }
+  #gcHudLabel {
+    height: 30px;
+    font-size: 10.5px;
+    padding: 0 4px;
+  }
+
+  /* gesture deck becomes a slim emoji strip floating above the bottom dock */
+  #gcDeck {
+    left: 50%;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-width: calc(100vw - 20px);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 7px;
+    border-radius: 18px;
+    transform-origin: bottom center;
+    transform: translateX(-50%) translateY(12px) scale(0.94);
+  }
+  body.gc-on #gcDeck {
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+  .gc-deck-head,
+  .gc-deck-foot,
+  .gc-row .gc-copy { display: none; }
+  .gc-row {
+    padding: 0;
+    margin: 0 !important;
+    border-radius: 12px;
+  }
+  .gc-row.active { transform: none; }
+  .gc-row .gc-emoji {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    font-size: 20px;
+    border-radius: 12px;
+  }
+
+  /* start pill centered above the bottom dock */
+  #gcStartPill {
+    left: 50%;
+    right: auto;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    padding: 9px 15px 9px 10px;
+    max-width: calc(100vw - 24px);
+  }
+  #gcStartPill:hover { transform: translateX(-50%) translateY(-2px) scale(1.03); }
+  #gcStartPill:active { transform: translateX(-50%) scale(0.96); }
+  #gcStartPill.gc-hidden { transform: translateX(-50%) translateY(12px) scale(0.94); }
+  #gcStartPill .gc-pill-text small { font-size: 9px; }
+
+  /* toast near the top edge */
+  #gcToast {
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    font-size: 11.5px;
+    padding: 8px 14px;
+    max-width: calc(100vw - 24px);
+  }
+
+  #gcCursor .gc-tag { font-size: 10px; padding: 3px 8px; }
+}

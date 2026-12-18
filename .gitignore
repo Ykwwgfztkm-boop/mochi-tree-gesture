@@ -1,0 +1,12 @@
+# local-only dev files (not part of the hosted PWA)
+source/
+tools/
+*.command
+icons/frog.webp
+.DS_Store
+
+# MediaPipe runtime files not needed by the app on modern SIMD browsers
+# (kept in the local folder for the desktop launcher / old browsers)
+vendor/mediapipe-hands/hands_solution_wasm_bin.js
+vendor/mediapipe-hands/hands_solution_wasm_bin.wasm
+vendor/mediapipe-hands/hand_landmark_full.tflite
